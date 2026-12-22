@@ -1,0 +1,17 @@
+name: test_unit
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test_unit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    uses: abap-documents/.github/.github/workflows/abap-unit.yml@eb0969cc87ff7bf64bff6f97f19468487cd2fed1

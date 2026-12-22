@@ -1,0 +1,20 @@
+{
+  "name": "abap-output",
+  "version": "0.1.0",
+  "license": "MIT",
+  "devDependencies": {
+    "@abaplint/cli": "^2.120.149",
+    "@abaplint/database-sqlite": "^2.14.12",
+    "@abaplint/runtime": "^2.14.15",
+    "@abaplint/transpiler-cli": "^2.14.15"
+  },
+  "private": true,
+  "scripts": {
+    "prepare:deps": "node node/setup/prepare.mjs",
+    "check": "npm run prepare:deps && abaplint abaplint.jsonc && abaplint cloud.jsonc",
+    "test": "npm run check && abap_transpile node/setup/abap_transpile.json && node node/output/index.mjs",
+    "downport": "npm run prepare:deps && abaplint --fix .github/abaplint/abap_702.jsonc",
+    "auto_transpile": "npm run prepare:deps && abap_transpile node/setup/abap_transpile.json",
+    "unit": "node node/output/index.mjs"
+  }
+}

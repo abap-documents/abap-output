@@ -1,0 +1,22 @@
+{
+  "global": {
+    "files": "/src/**/*.*"
+  },
+  "dependencies": [
+    {
+      "folder": "/deps/sap",
+      "files": "/src/**/*.*",
+      "url": "https://github.com/abapedia/steampunk-2305-api-intersect-702"
+    }
+  ],
+  "syntax": {
+    "version": "v750",
+    "errorNamespace": "."
+  },
+  "rules": {
+    "parser_error": true,
+    "check_syntax": true,
+    "unknown_types": true,
+    "uncaught_exception": true
+  }
+}
