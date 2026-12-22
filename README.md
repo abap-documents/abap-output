@@ -36,3 +36,9 @@ Use `mail_batch` with a separate stable ID for each recipient. Validate recipien
 [worker/outbox.py](worker/outbox.py) is a separate Python integration for a trusted application host. It uses SQLite transactions, a server-supplied actor/destination allowlist, per-recipient delivery IDs and an append-only event history. STORE archives the payload in the same transaction. The mail helper assembles MIME with attachments. Bind MAIL, PRINT and DOWNLOAD to approved providers through the dispatch callback. Return False only for a definite rejection. Reconcile timeouts and abandoned claims with provider evidence before retrying. Serialize reconciliation with workers. Protect the database and backups, define retention and limit batch sizes for the host. This component has no public HTTP endpoint.
 
 Run `python3 -m unittest discover -s worker`. See the test for the callback and receipt contract.
+
+## 0.3.0
+
+Create local MIME drafts and archive evidence from Studio project packages.
+
+For trusted synthetic Studio ZIPs use `python3 worker/preview.py SO-4711-project.zip new-folder`. The destination must be new. This creates a local SQLite archive, event log and preview.eml with the available PDF, XML and Word files. It never sends mail. The MAIL entry remains accepted by a local writer and has no delivery receipt. Review attachments before any use. Do not process untrusted archives or production data with this demo.
