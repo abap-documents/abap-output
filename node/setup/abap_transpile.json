@@ -1,0 +1,32 @@
+{
+  "input_folder": "node/downport",
+  "output_folder": "node/output",
+  "libs": [
+    {
+      "url": "https://github.com/open-abap/open-abap-core",
+      "folder": "/deps/core"
+    }
+  ],
+  "write_unit_tests": true,
+  "write_source_map": true,
+  "options": {
+    "ignoreSyntaxCheck": false,
+    "addFilenames": true,
+    "addCommonJS": true,
+    "setup": {
+      "filename": "../setup/setup.mjs",
+      "preFunction": "setup"
+    },
+    "unknownTypes": "runtimeError",
+    "skipReposrc": true,
+    "keywords": [
+      "return",
+      "in",
+      "class",
+      "for",
+      "delete",
+      "var"
+    ],
+    "skip": []
+  }
+}
