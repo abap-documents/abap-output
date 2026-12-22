@@ -1,5 +1,10 @@
 CLASS zabapdoc_cl_adoc_output DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PUBLIC SECTION.
+    TYPES: BEGIN OF ty_recipient,
+             id TYPE string,
+             address TYPE string,
+           END OF ty_recipient,
+           ty_recipients TYPE STANDARD TABLE OF ty_recipient WITH EMPTY KEY.
     TYPES: BEGIN OF ty_file,
              name TYPE string,
              mime TYPE string,
@@ -21,6 +26,12 @@ CLASS zabapdoc_cl_adoc_output DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
              message TYPE string,
            END OF ty_job,
            ty_jobs TYPE STANDARD TABLE OF ty_job WITH EMPTY KEY.
+    METHODS mail_batch IMPORTING request TYPE ty_request recipients TYPE ty_recipients
+      RETURNING VALUE(accepted) TYPE abap_bool.
+    METHODS restore IMPORTING snapshot TYPE ty_jobs RETURNING VALUE(accepted) TYPE abap_bool.
+    METHODS confirm IMPORTING id TYPE string receipt TYPE string RETURNING VALUE(accepted) TYPE abap_bool.
+
+
     METHODS enqueue IMPORTING request TYPE ty_request RETURNING VALUE(accepted) TYPE abap_bool.
     METHODS dispatch IMPORTING retry_failed TYPE abap_bool DEFAULT abap_false.
     METHODS history RETURNING VALUE(result) TYPE ty_jobs.
@@ -82,5 +93,53 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
   ENDMETHOD.
   METHOD history.
     result = jobs.
+  ENDMETHOD.
+
+  METHOD mail_batch.
+    IF busy = abap_true OR recipients IS INITIAL OR request-channel <> `MAIL`.
+      RETURN.
+    ENDIF.
+    DATA(before) = jobs.
+    LOOP AT recipients INTO DATA(recipient).
+      DATA(copy) = request.
+      copy-id = recipient-id.
+      copy-destination = recipient-address.
+      IF recipient-address NS `@` OR recipient-address CA `,; ` OR enqueue( copy ) = abap_false.
+        jobs = before.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+    accepted = abap_true.
+  ENDMETHOD.
+  METHOD restore.
+    IF busy = abap_true OR jobs IS NOT INITIAL.
+      RETURN.
+    ENDIF.
+    LOOP AT snapshot INTO DATA(job).
+      IF job-attempts < 0 OR job-attempts > 3
+         OR ( job-state = `QUEUED` AND job-attempts <> 0 )
+         OR ( job-state <> `QUEUED` AND job-attempts = 0 )
+         OR ( job-state = `DELIVERED` AND job-message IS INITIAL )
+         OR ( job-state <> `QUEUED` AND job-state <> `ACCEPTED` AND job-state <> `FAILED` AND job-state <> `DELIVERED` )
+         OR enqueue( job-request ) = abap_false.
+        CLEAR jobs.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
+    jobs = snapshot.
+    accepted = abap_true.
+  ENDMETHOD.
+  METHOD confirm.
+    IF busy = abap_true OR receipt IS INITIAL.
+      RETURN.
+    ENDIF.
+    LOOP AT jobs ASSIGNING FIELD-SYMBOL(<job>) WHERE state = `ACCEPTED`.
+      IF <job>-request-id = id.
+        <job>-state = `DELIVERED`.
+        <job>-message = receipt.
+        accepted = abap_true.
+        RETURN.
+      ENDIF.
+    ENDLOOP.
   ENDMETHOD.
 ENDCLASS.

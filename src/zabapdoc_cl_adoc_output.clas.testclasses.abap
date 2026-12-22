@@ -31,3 +31,28 @@ CLASS ltcl_test IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = jobs[ 2 ]-state exp = `ACCEPTED` ).
   ENDMETHOD.
 ENDCLASS.
+
+CLASS ltcl_receipts DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS receipts FOR TESTING.
+ENDCLASS.
+CLASS ltcl_receipts IMPLEMENTATION.
+  METHOD receipts.
+    DATA(q) = NEW lcl_transport( ).
+    DATA(mail) = VALUE zabapdoc_cl_adoc_output=>ty_request( channel = `MAIL` html = `Hi` ).
+    DATA(to) = VALUE zabapdoc_cl_adoc_output=>ty_recipients( ( id = `1` address = `a@example.invalid` )
+      ( id = `1` address = `b@example.invalid` ) ).
+    cl_abap_unit_assert=>assert_false( q->mail_batch( request = mail recipients = to ) ).
+    cl_abap_unit_assert=>assert_initial( q->history( ) ).
+    to[ 2 ]-id = `2`.
+    cl_abap_unit_assert=>assert_true( q->mail_batch( request = mail recipients = to ) ).
+    q->dispatch( ).
+    DATA(restart) = NEW lcl_transport( ).
+    cl_abap_unit_assert=>assert_true( restart->restore( q->history( ) ) ).
+    cl_abap_unit_assert=>assert_true( restart->confirm( id = `2` receipt = `ACK42` ) ).
+    restart->dispatch( retry_failed = abap_true ).
+    DATA(log) = restart->history( ).
+    cl_abap_unit_assert=>assert_equals( act = log[ 2 ]-state exp = `DELIVERED` ).
+    cl_abap_unit_assert=>assert_equals( act = log[ 1 ]-attempts exp = 1 ).
+  ENDMETHOD.
+ENDCLASS.

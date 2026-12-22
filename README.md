@@ -24,3 +24,15 @@ ENDIF.
 ```
 
 `dispatch( retry_failed = abap_true )` retries only failed deliveries alongside new work, with three total attempts per job. Acceptance does not guarantee delivery. Handle commits, authorizations and final delivery confirmation in the application. The core has no network access. The [Standard ABAP example](examples/standard.abap) is deliberately outside src. Validate and adapt it on the target system.
+
+## 0.2.0
+
+Add atomic recipient batches, validated queue recovery and explicit delivery receipts.
+
+Use `mail_batch` with a separate stable ID for each recipient. Validate recipients against your application allowlist first. Persist `history( )` in a trusted, access-controlled store, then `restore` into a fresh instance under a lock. A snapshot contains sensitive attachments. Do not accept client-supplied snapshots. Call `confirm` only after verifying a delivery receipt. A remote call followed by a crash requires provider-side deduplication before retrying. Never infer delivery from acceptance.
+
+### Optional durable worker
+
+[worker/outbox.py](worker/outbox.py) is a separate Python integration for a trusted application host. It uses SQLite transactions, a server-supplied actor/destination allowlist, per-recipient delivery IDs and an append-only event history. STORE archives the payload in the same transaction. The mail helper assembles MIME with attachments. Bind MAIL, PRINT and DOWNLOAD to approved providers through the dispatch callback. Return False only for a definite rejection. Reconcile timeouts and abandoned claims with provider evidence before retrying. Serialize reconciliation with workers. Protect the database and backups, define retention and limit batch sizes for the host. This component has no public HTTP endpoint.
+
+Run `python3 -m unittest discover -s worker`. See the test for the callback and receipt contract.
