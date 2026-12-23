@@ -7,7 +7,7 @@ def prepare(source,folder):
     folder=Path(folder)
     with zipfile.ZipFile(source) as bundle:
         entries=bundle.infolist()
-        if len(entries)>30 or len(set(bundle.namelist()))!=len(entries) or sum(e.file_size for e in entries)>10485760:
+        if len(entries)>64 or len(set(bundle.namelist()))!=len(entries) or sum(e.file_size for e in entries)>64000000:
             raise ValueError('Archive size or duplicate entries')
         meta=json.loads(bundle.read('order.json'))
         checks=json.loads(bundle.read('checks.json'))
