@@ -55,6 +55,7 @@ class Archive:
                 return data
 
     def export(self,key,rev,sha,path):
+        body=self.read(key,rev,sha) # before the file exists: a refused export leaves nothing behind
         with zipfile.ZipFile(path,'x') as out:
-            out.writestr('package.zip',self.read(key,rev,sha))
+            out.writestr('package.zip',body)
             out.writestr('audit.json',json.dumps(dict(id=key,revision=rev,sha256=sha,events=self.history(key,rev)),indent=2))

@@ -56,3 +56,22 @@ CLASS ltcl_receipts IMPLEMENTATION.
     cl_abap_unit_assert=>assert_equals( act = log[ 1 ]-attempts exp = 1 ).
   ENDMETHOD.
 ENDCLASS.
+
+CLASS ltcl_headers DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS mime_line_break FOR TESTING.
+ENDCLASS.
+CLASS ltcl_headers IMPLEMENTATION.
+  METHOD mime_line_break.
+    " the type of a file becomes a header of the message, as its name does
+    DATA(q) = NEW lcl_transport( ).
+    DATA(req) = VALUE zabapdoc_cl_adoc_output=>ty_request(
+      id = `1` channel = `MAIL` destination = `user@example.invalid` html = `Hi`
+      files = VALUE #( ( name = `order.pdf` mime = |application/pdf\r\nBcc: other@example.invalid| content = `25504446` ) ) ).
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-files[ 1 ]-mime = |application/pdf\nX-Other: 1|.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-files[ 1 ]-mime = `application/pdf`.
+    cl_abap_unit_assert=>assert_true( q->enqueue( req ) ).
+  ENDMETHOD.
+ENDCLASS.

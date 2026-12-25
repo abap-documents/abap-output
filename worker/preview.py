@@ -12,7 +12,8 @@ def prepare(source,folder):
         meta=json.loads(bundle.read('order.json'))
         checks=json.loads(bundle.read('checks.json'))
         number=meta['number']
-        if not re.fullmatch(r'[-A-Za-z0-9._]{1,32}',number) or checks['kind']!=meta['kind'] or checks['currency']!=meta['currency']:
+        # the number names the attachments, so it follows the outbox's rule for a file name
+        if not isinstance(number,str) or not re.fullmatch(r'[A-Za-z0-9][-A-Za-z0-9._]{0,31}',number) or checks['kind']!=meta['kind'] or checks['currency']!=meta['currency']:
             raise ValueError('Inconsistent manifest')
         files=[]
         for ext,mime in [('pdf','application/pdf'),('xml','application/xml'),('docx','application/vnd.openxmlformats-officedocument.wordprocessingml.document')]:

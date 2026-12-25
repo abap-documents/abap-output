@@ -4,6 +4,12 @@
 
 Include the document archive: `zabapdoc_cl_adoc_archive` and the local simulation `worker/archive.py` move here unchanged from abap-document-archive 0.1.0. Migration: remove that package before pulling this release. Calling code needs no change.
 
+Fixes:
+
+- `enqueue` refuses a file whose `mime` holds a line break. The type becomes a header of the message, as the name and the subject do, and a line break in it could add a header.
+- `worker/archive.py`: an `export` that is refused (unknown version, wrong digest) no longer leaves an empty ZIP behind that blocks the next attempt.
+- `worker/preview.py`: a package whose number the outbox refuses as a file name (it starts with `-` or `.`, or is no text) is refused before the target folder is created.
+
 ## 0.4.0
 
 Accept Studio packages with up to 64 entries and 64 MB expanded size in the local preview.

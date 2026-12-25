@@ -62,7 +62,8 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     DATA(bytes) = 0.
     LOOP AT request-files INTO DATA(file).
       bytes = bytes + xstrlen( file-content ).
-      IF file-name IS INITIAL OR file-name CA |/\\\r\n| OR file-mime IS INITIAL OR file-content IS INITIAL OR bytes > 10485760.
+      IF file-name IS INITIAL OR file-name CA |/\\\r\n| OR file-mime IS INITIAL OR file-mime CA |\r\n|
+         OR file-content IS INITIAL OR bytes > 10485760.
         RETURN.
       ENDIF.
     ENDLOOP.
