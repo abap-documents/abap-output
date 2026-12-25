@@ -14,3 +14,14 @@ class Lifecycle(unittest.TestCase):
         with self.assertRaises(ValueError): a.record(*k,'issue')
         with self.assertRaises(sqlite3.IntegrityError): a.record(*k,'purge')
         self.assertEqual(len(a.history('invoice',1)),5)
+    def test_failed_export_leaves_no_file(self):
+        import os,tempfile
+        a=Archive(':memory:')
+        self.addCleanup(a.db.close)
+        rev,sha=a.store('invoice',b'one','author')
+        with tempfile.TemporaryDirectory() as root:
+            path=os.path.join(root,'evidence.zip')
+            with self.assertRaises(ValueError): a.export('invoice',rev,'0'*64,path)
+            self.assertFalse(os.path.exists(path))
+            a.export('invoice',rev,sha,path)
+            self.assertTrue(os.path.exists(path))
