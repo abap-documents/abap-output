@@ -42,3 +42,30 @@ Run `python3 -m unittest discover -s worker`. See the test for the callback and 
 Create local MIME drafts and archive evidence from Studio project packages.
 
 For trusted synthetic Studio ZIPs use `python3 worker/preview.py SO-4711-project.zip new-folder`. The destination must be new. This creates a local SQLite archive, event log and preview.eml with the available PDF, XML and Word files. It never sends mail. The MAIL entry remains accepted by a local writer and has no delivery receipt. Review attachments before any use. Do not process untrusted archives or production data with this demo.
+
+## Document archive
+
+From 0.5 `zabapdoc_cl_adoc_archive` and the local archive simulation are part of this package. They came unchanged from abap-document-archive, which is no longer needed. If abap-document-archive is installed in its own package, uninstall it before pulling 0.5, so that the class belongs to one package only. Calling code stays as it is.
+
+Check a state transition with `zabapdoc_cl_adoc_archive=>transition` before recording an event. A draft can be approved, an approved or issued revision can be issued or cancelled. An empty result rejects the action. The class holds no data: versioning, retention and the event history are the caller's.
+
+### Local simulation (Python 3.11+, SQLite 3.38+)
+
+[worker/archive.py](worker/archive.py) is a single-operator archive for local use. Use a private database and synthetic files only. The actor is supplied by the caller. Database administrators can change the database. This is a local audit trail without authentication, legal retention guarantees or provider delivery. An issue records release of bytes to the caller. Repeating it reissues the same revision. Cancel before purge. Retention blocks early purge and events survive removal.
+
+```python
+from archive import Archive
+from pathlib import Path
+from preview import prepare
+
+a = Archive("demo.db")
+rev, sha = a.store("I42", Path("studio.zip").read_bytes(), "author")
+a.record("I42", rev, sha, "reviewer", "approve")
+with open("issued.zip","xb") as f:
+    f.write(a.record("I42", rev, sha, "operator", "issue"))
+prepare("issued.zip", "preview-folder")
+a.export("I42", rev, sha, "evidence.zip")
+a.db.close()
+```
+
+Run it from `worker/`, or add that folder to PYTHONPATH. `python3 -m unittest discover -s worker` covers the archive as well.
