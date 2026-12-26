@@ -62,7 +62,9 @@ class Outbox:
         except Exception as exc:
             with self.db:self.record(key,'uncertain',type(exc).__name__)
             raise
-        if not isinstance(accepted,bool):raise ValueError('expected definite result')
+        if not isinstance(accepted,bool):
+            with self.db:self.record(key,'uncertain',type(accepted).__name__+' instead of bool')
+            raise ValueError('expected definite result')
         with self.db:self.record(key,'accepted' if accepted else 'failed')
         return accepted
 

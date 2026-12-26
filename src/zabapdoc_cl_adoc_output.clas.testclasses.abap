@@ -85,6 +85,9 @@ ENDCLASS.
 CLASS ltcl_refused DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
   PRIVATE SECTION.
     METHODS requests FOR TESTING.
+    METHODS names FOR TESTING.
+    METHODS mail_address FOR TESTING.
+    METHODS snapshot_messages FOR TESTING.
     METHODS recipients FOR TESTING.
     METHODS snapshots FOR TESTING.
     METHODS receipts FOR TESTING.
@@ -126,6 +129,67 @@ CLASS ltcl_refused IMPLEMENTATION.
     cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
     cl_abap_unit_assert=>assert_initial( q->history( ) ).
     cl_abap_unit_assert=>assert_true( q->enqueue( good ) ).
+  ENDMETHOD.
+
+  METHOD names.
+    DATA(q) = NEW lcl_transport( ).
+    DATA(req) = VALUE zabapdoc_cl_adoc_output=>ty_request(
+      id          = `1`
+      channel     = `STORE`
+      destination = `archive`
+      files       = VALUE #( ( name = `..` mime = `application/pdf` content = `25504446` ) ) ).
+    " the names of the folder itself and of the one above it
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-files[ 1 ]-name = `.`.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-files[ 1 ]-name = `..order.pdf`.
+    " the ID goes into the names and the log of the destination
+    req-id = |1\n2|.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-id = |1\r|.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-id = `1`.
+    cl_abap_unit_assert=>assert_true( q->enqueue( req ) ).
+  ENDMETHOD.
+
+  METHOD mail_address.
+    DATA(q) = NEW lcl_transport( ).
+    DATA(req) = VALUE zabapdoc_cl_adoc_output=>ty_request(
+      id          = `1`
+      channel     = `MAIL`
+      destination = `a@example.invalid;b@example.invalid`
+      html        = `Hi` ).
+    " two recipients in one job: neither the state nor a receipt tells who has got it
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-destination = `a@example.invalid, b@example.invalid`.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    " a name the adapter knows, such as a distribution list, is no address
+    req-destination = `SALES, NORTH`.
+    cl_abap_unit_assert=>assert_true( q->enqueue( req ) ).
+  ENDMETHOD.
+
+  METHOD snapshot_messages.
+    DATA(q) = NEW lcl_transport( ).
+    DATA(jobs) = VALUE zabapdoc_cl_adoc_output=>ty_jobs( (
+      request  = VALUE #(
+        id          = `1`
+        channel     = `MAIL`
+        destination = `a@example.invalid`
+        html        = `Hi` )
+      attempts = 1
+      state    = `FAILED` ) ).
+    " a failed job has the message of its failure
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    " an accepted one and a queued one have none
+    jobs[ 1 ]-state = `ACCEPTED`.
+    jobs[ 1 ]-message = `No connection`.
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    jobs[ 1 ]-state = `QUEUED`.
+    jobs[ 1 ]-attempts = 0.
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    jobs[ 1 ]-state = `FAILED`.
+    jobs[ 1 ]-attempts = 1.
+    cl_abap_unit_assert=>assert_true( q->restore( jobs ) ).
   ENDMETHOD.
 
   METHOD recipients.
