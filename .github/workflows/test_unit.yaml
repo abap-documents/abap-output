@@ -14,4 +14,4 @@ concurrency:
 
 jobs:
   unit:
-    uses: abap-documents/.github/.github/workflows/abap-unit.yml@eb0969cc87ff7bf64bff6f97f19468487cd2fed1
+    uses: abap-documents/.github/.github/workflows/abap-unit.yml@5739bf86f9151341c3d31135953204a65b6f93a1
