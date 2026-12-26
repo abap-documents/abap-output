@@ -41,6 +41,16 @@ class Test(unittest.TestCase):
     with self.assertRaises(ValueError):q.submit('staff','MAIL',[],'Test','Hi',[f])
     with self.assertRaises(ValueError):q.submit('staff','PRINT',[('1','lp1')],'Test','Hi',[])
     self.assertEqual(q.db.execute('SELECT COUNT(*) FROM job').fetchone()[0],0)
+ def test_recipient(self):
+    # an address the mail header cannot hold as it is: encoded, no provider can deliver it
+    bad=['j\xfcrgen@example.invalid','a@m\xfcller.invalid','a@b..invalid','.@.','a.@example.invalid','a@example.invalid\n','a@']
+    good=['a@example.invalid','first.last+tag@sub.example.invalid','a@xn--mller-kva.invalid','a_b@host']
+    q=Outbox(':memory:',[('staff','MAIL',dest) for dest in bad+good])
+    self.addCleanup(q.db.close)
+    for i,dest in enumerate(bad):
+        with self.assertRaises(ValueError,msg=dest):q.submit('staff','MAIL',[(str(i),dest)],'Test','Hi',[])
+    for i,dest in enumerate(good):q.submit('staff','MAIL',[(str(i),dest)],'Test','Hi',[])
+    self.assertEqual(q.db.execute('SELECT COUNT(*) FROM job').fetchone()[0],len(good))
  def test_three_attempts(self):
     q=Outbox(':memory:',[('staff','PRINT','lp1')])
     self.addCleanup(q.db.close)

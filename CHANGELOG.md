@@ -1,5 +1,9 @@
 # Changes
 
+## 0.5.1
+
+- `worker/outbox.py`: `submit` refuses a mail address with a character outside ASCII (`jürgen@example.com`) or an empty part (`a@b..com`). Such a job was accepted, and the message had an encoded address in its `To` header that no provider can deliver. Write an international domain in its ASCII form (`xn--...`).
+
 ## 0.5.0
 
 Include the document archive: `zabapdoc_cl_adoc_archive` and the local simulation `worker/archive.py` move here unchanged from abap-document-archive 0.1.0. Migration: remove that package before pulling this release. Calling code needs no change.

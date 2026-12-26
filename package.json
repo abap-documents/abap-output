@@ -1,6 +1,6 @@
 {
   "name": "abap-output",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Delivery queue and output adapters in ABAP",
   "repository": {
     "type": "git",
