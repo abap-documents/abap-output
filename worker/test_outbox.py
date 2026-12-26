@@ -52,3 +52,14 @@ class Test(unittest.TestCase):
     for i in range(4):self.assertFalse(q.dispatch('1',lambda *args:bool(calls.append(args))))
     self.assertEqual(len(calls),3)
     self.assertEqual(q.db.execute('SELECT state,tries FROM job').fetchone(),('failed',3))
+ def test_indefinite_answer(self):
+    # an adapter that forgets to return anything may have sent the message: the job is not
+    # tried again on its own, and the log says why it waits
+    q=Outbox(':memory:',[('staff','PRINT','lp1')])
+    self.addCleanup(q.db.close)
+    q.submit('staff','PRINT',[('1','lp1')],'Test','',[dict(name='a.pdf',mime='application/pdf',content=b'demo')])
+    with self.assertRaises(ValueError):q.dispatch('1',lambda *args:None)
+    self.assertEqual(q.db.execute('SELECT state FROM job').fetchone(),('uncertain',))
+    self.assertEqual(q.db.execute('SELECT state,detail FROM event ORDER BY seq DESC').fetchone(),('uncertain','NoneType instead of bool'))
+    self.assertFalse(q.dispatch('1',lambda *args:True))
+    q.reconcile('1','printed',True)

@@ -44,6 +44,7 @@ CLASS zabapdoc_cl_adoc_output DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
       RETURNING
         VALUE(accepted) TYPE abap_bool.
     "! Queue one request. A request that is incomplete, too large or already known by its ID is refused.
+    "! A mail has one address; whether a destination exists and is allowed is for the caller to check.
     METHODS enqueue IMPORTING request TYPE ty_request RETURNING VALUE(accepted) TYPE abap_bool.
     "! Hand every queued job to the destination, on request also the failed ones, up to three attempts per job.
     METHODS dispatch IMPORTING retry_failed TYPE abap_bool DEFAULT abap_false.
@@ -70,13 +71,19 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     IF request-files IS INITIAL AND ( request-channel <> `MAIL` OR request-html IS INITIAL ).
       RETURN.
     ENDIF.
-    IF request-subject CS |\n| OR request-subject CS |\r| OR request-destination CS |\r| OR request-destination CS |\n|.
+    IF request-subject CS |\n| OR request-subject CS |\r| OR request-destination CS |\r| OR request-destination CS |\n|
+        OR request-id CA |\r\n|.
+      RETURN.
+    ENDIF.
+    " several addresses in one job: neither its state nor a receipt could tell them apart
+    IF request-channel = `MAIL` AND request-destination CS `@` AND request-destination CA `,; `.
       RETURN.
     ENDIF.
     DATA(bytes) = 0.
     LOOP AT request-files INTO DATA(file).
       bytes = bytes + xstrlen( file-content ).
-      IF file-name IS INITIAL OR file-name CA |/\\\r\n| OR file-mime IS INITIAL OR file-mime CA |\r\n|
+      IF file-name IS INITIAL OR file-name = `.` OR file-name = `..` OR file-name CA |/\\\r\n|
+          OR file-mime IS INITIAL OR file-mime CA |\r\n|
           OR file-content IS INITIAL OR bytes > 10485760.
         RETURN.
       ENDIF.
@@ -137,7 +144,8 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
       IF job-attempts < 0 OR job-attempts > 3
           OR ( job-state = `QUEUED` AND job-attempts <> 0 )
           OR ( job-state <> `QUEUED` AND job-attempts = 0 )
-          OR ( job-state = `DELIVERED` AND job-message IS INITIAL )
+          OR ( ( job-state = `DELIVERED` OR job-state = `FAILED` ) AND job-message IS INITIAL )
+          OR ( ( job-state = `QUEUED` OR job-state = `ACCEPTED` ) AND job-message IS NOT INITIAL )
           OR ( job-state <> `QUEUED` AND job-state <> `ACCEPTED` AND job-state <> `FAILED`
            AND job-state <> `DELIVERED` )
           OR enqueue( job-request ) = abap_false.
