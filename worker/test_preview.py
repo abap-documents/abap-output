@@ -30,4 +30,15 @@ class Tests(unittest.TestCase):
                 target=folder/'out'
                 with self.assertRaises(ValueError):prepare(z,target)
                 self.assertFalse(target.exists())
-
+    def test_too_large_leaves_no_folder(self):
+        # what the outbox would refuse is refused before anything is written
+        with tempfile.TemporaryDirectory() as work:
+            folder=Path(work)
+            data={'number':'42','currency':'EUR','kind':'INVOICE'}
+            z=folder/'test.zip'
+            with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED) as f:
+                for key in ['checks','order']:f.writestr(key+'.json',json.dumps(data))
+                f.writestr('42.pdf',b'%PDF-'+bytes(10485760))
+            target=folder/'out'
+            with self.assertRaises(ValueError):prepare(z,target)
+            self.assertFalse(target.exists())

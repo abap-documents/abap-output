@@ -1,39 +1,53 @@
 CLASS zabapdoc_cl_adoc_output DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
   PUBLIC SECTION.
     TYPES: BEGIN OF ty_recipient,
-             id TYPE string,
+             id      TYPE string,
              address TYPE string,
            END OF ty_recipient,
            ty_recipients TYPE STANDARD TABLE OF ty_recipient WITH EMPTY KEY.
     TYPES: BEGIN OF ty_file,
-             name TYPE string,
-             mime TYPE string,
+             name    TYPE string,
+             mime    TYPE string,
              content TYPE xstring,
            END OF ty_file,
            ty_files TYPE STANDARD TABLE OF ty_file WITH EMPTY KEY,
            BEGIN OF ty_request,
-             id TYPE string,
-             channel TYPE string,
+             id          TYPE string,
+             channel     TYPE string,
              destination TYPE string,
-             subject TYPE string,
-             html TYPE string,
-             files TYPE ty_files,
+             subject     TYPE string,
+             html        TYPE string,
+             files       TYPE ty_files,
            END OF ty_request,
            BEGIN OF ty_job,
-             request TYPE ty_request,
+             request  TYPE ty_request,
              attempts TYPE i,
-             state TYPE string,
-             message TYPE string,
+             state    TYPE string,
+             message  TYPE string,
            END OF ty_job,
            ty_jobs TYPE STANDARD TABLE OF ty_job WITH EMPTY KEY.
-    METHODS mail_batch IMPORTING request TYPE ty_request recipients TYPE ty_recipients
-      RETURNING VALUE(accepted) TYPE abap_bool.
+    "! Queue one mail per recipient. The ID and the destination come from the recipient.
+    "! If one recipient is refused, none is queued.
+    METHODS mail_batch
+      IMPORTING
+        request         TYPE ty_request
+        recipients      TYPE ty_recipients
+      RETURNING
+        VALUE(accepted) TYPE abap_bool.
+    "! Load a snapshot of the history into an empty queue. An inconsistent snapshot is refused as a whole.
     METHODS restore IMPORTING snapshot TYPE ty_jobs RETURNING VALUE(accepted) TYPE abap_bool.
-    METHODS confirm IMPORTING id TYPE string receipt TYPE string RETURNING VALUE(accepted) TYPE abap_bool.
-
-
+    "! Record the receipt of an accepted job, which is then delivered.
+    METHODS confirm
+      IMPORTING
+        id              TYPE string
+        receipt         TYPE string
+      RETURNING
+        VALUE(accepted) TYPE abap_bool.
+    "! Queue one request. A request that is incomplete, too large or already known by its ID is refused.
     METHODS enqueue IMPORTING request TYPE ty_request RETURNING VALUE(accepted) TYPE abap_bool.
+    "! Hand every queued job to the destination, on request also the failed ones, up to three attempts per job.
     METHODS dispatch IMPORTING retry_failed TYPE abap_bool DEFAULT abap_false.
+    "! Return all jobs with state, attempts and message. The result includes the attachments.
     METHODS history RETURNING VALUE(result) TYPE ty_jobs.
   PROTECTED SECTION.
     "! Return an empty message only after the destination accepted the request.
@@ -42,17 +56,17 @@ CLASS zabapdoc_cl_adoc_output DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
     DATA jobs TYPE ty_jobs.
     DATA busy TYPE abap_bool.
 ENDCLASS.
+
 CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
   METHOD enqueue.
     IF busy = abap_true OR request-id IS INITIAL OR request-destination IS INITIAL
-       OR line_exists( jobs[ request-id = request-id ] ) OR lines( jobs ) >= 1000.
+        OR line_exists( jobs[ request-id = request-id ] ) OR lines( jobs ) >= 1000.
       RETURN.
     ENDIF.
-    CASE request-channel.
-      WHEN `MAIL` OR `PRINT` OR `DOWNLOAD` OR `STORE`.
-      WHEN OTHERS.
-        RETURN.
-    ENDCASE.
+    IF request-channel <> `MAIL` AND request-channel <> `PRINT`
+        AND request-channel <> `DOWNLOAD` AND request-channel <> `STORE`.
+      RETURN.
+    ENDIF.
     IF request-files IS INITIAL AND ( request-channel <> `MAIL` OR request-html IS INITIAL ).
       RETURN.
     ENDIF.
@@ -63,13 +77,14 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     LOOP AT request-files INTO DATA(file).
       bytes = bytes + xstrlen( file-content ).
       IF file-name IS INITIAL OR file-name CA |/\\\r\n| OR file-mime IS INITIAL OR file-mime CA |\r\n|
-         OR file-content IS INITIAL OR bytes > 10485760.
+          OR file-content IS INITIAL OR bytes > 10485760.
         RETURN.
       ENDIF.
     ENDLOOP.
     INSERT VALUE #( request = request state = `QUEUED` ) INTO TABLE jobs.
     accepted = abap_true.
   ENDMETHOD.
+
   METHOD dispatch.
     IF busy = abap_true.
       RETURN.
@@ -92,6 +107,7 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     ENDLOOP.
     busy = abap_false.
   ENDMETHOD.
+
   METHOD history.
     result = jobs.
   ENDMETHOD.
@@ -112,17 +128,19 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     ENDLOOP.
     accepted = abap_true.
   ENDMETHOD.
+
   METHOD restore.
     IF busy = abap_true OR jobs IS NOT INITIAL.
       RETURN.
     ENDIF.
     LOOP AT snapshot INTO DATA(job).
       IF job-attempts < 0 OR job-attempts > 3
-         OR ( job-state = `QUEUED` AND job-attempts <> 0 )
-         OR ( job-state <> `QUEUED` AND job-attempts = 0 )
-         OR ( job-state = `DELIVERED` AND job-message IS INITIAL )
-         OR ( job-state <> `QUEUED` AND job-state <> `ACCEPTED` AND job-state <> `FAILED` AND job-state <> `DELIVERED` )
-         OR enqueue( job-request ) = abap_false.
+          OR ( job-state = `QUEUED` AND job-attempts <> 0 )
+          OR ( job-state <> `QUEUED` AND job-attempts = 0 )
+          OR ( job-state = `DELIVERED` AND job-message IS INITIAL )
+          OR ( job-state <> `QUEUED` AND job-state <> `ACCEPTED` AND job-state <> `FAILED`
+           AND job-state <> `DELIVERED` )
+          OR enqueue( job-request ) = abap_false.
         CLEAR jobs.
         RETURN.
       ENDIF.
@@ -130,6 +148,7 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     jobs = snapshot.
     accepted = abap_true.
   ENDMETHOD.
+
   METHOD confirm.
     IF busy = abap_true OR receipt IS INITIAL.
       RETURN.

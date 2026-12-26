@@ -27,3 +27,28 @@ class Test(unittest.TestCase):
         self.assertFalse(q.dispatch('1',provider))
         self.assertEqual(q.db.execute('SELECT COUNT(*) FROM archive').fetchone()[0],1)
         q.db.close()
+ def test_refused_submit(self):
+    q=Outbox(':memory:',[('staff','MAIL','a@example.invalid'),('staff','PRINT','lp1')])
+    self.addCleanup(q.db.close)
+    to=[('1','a@example.invalid')]
+    f=dict(name='invoice.pdf',mime='application/pdf',content=b'demo')
+    # the mail library takes no line boundary in a header, so such a job could never be sent
+    for char in '\n\r\v\f\x85\u2028':
+        with self.assertRaises(ValueError):q.submit('staff','MAIL',to,'Order'+char+'42','Hi',[f])
+    for bad in [dict(name='../invoice.pdf'),dict(mime='application/pdf\r\nBcc: x'),dict(mime='text/pl\xe4in'),dict(content=b'x'*10485761)]:
+        with self.assertRaises(ValueError):q.submit('staff','MAIL',to,'Test','Hi',[{**f,**bad}])
+    with self.assertRaises(ValueError):q.submit('staff','FAX',to,'Test','Hi',[f])
+    with self.assertRaises(ValueError):q.submit('staff','MAIL',[],'Test','Hi',[f])
+    with self.assertRaises(ValueError):q.submit('staff','PRINT',[('1','lp1')],'Test','Hi',[])
+    self.assertEqual(q.db.execute('SELECT COUNT(*) FROM job').fetchone()[0],0)
+ def test_three_attempts(self):
+    q=Outbox(':memory:',[('staff','PRINT','lp1')])
+    self.addCleanup(q.db.close)
+    q.submit('staff','PRINT',[('1','lp1')],'Test','',[dict(name='a.pdf',mime='application/pdf',content=b'demo')])
+    # no adapter: the attempt is not counted
+    with self.assertRaises(ValueError):q.dispatch('1')
+    with self.assertRaises(ValueError):q.reconcile('1','too early',True)
+    calls=[]
+    for i in range(4):self.assertFalse(q.dispatch('1',lambda *args:bool(calls.append(args))))
+    self.assertEqual(len(calls),3)
+    self.assertEqual(q.db.execute('SELECT state,tries FROM job').fetchone(),('failed',3))

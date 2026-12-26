@@ -2,6 +2,8 @@
 import json,re,sqlite3,base64
 from email.message import EmailMessage
 
+MAX_BYTES=10485760 # all files of one message
+
 class Outbox:
     def __init__(self,path,allowed):
         self.db=sqlite3.connect(path)
@@ -21,14 +23,15 @@ class Outbox:
     def submit(self,actor,channel,targets,subject,html,files):
         if channel not in ('MAIL','STORE','PRINT','DOWNLOAD') or not 1<=len(targets)<=1000:
             raise ValueError('batch')
-        if any(c in subject for c in '\r\n') or len(html.encode())>1000000:
+        # the mail library refuses every line boundary of Unicode in a header, not only CR and LF
+        if any(c in subject for c in '\r\n') or len(subject.splitlines())>1 or len(html.encode())>1000000:
             raise ValueError('message')
         if not files and (channel!='MAIL' or not html):raise ValueError('empty')
-        if sum(len(f['content']) for f in files)>10485760:raise ValueError('size')
+        if sum(len(f['content']) for f in files)>MAX_BYTES:raise ValueError('size')
         encoded=[]
         for f in files:
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}',f['name']):raise ValueError('name')
-            if not re.fullmatch(r'[\w.+-]+/[\w.+-]+',f['mime']):raise ValueError('mime')
+            if not re.fullmatch(r'[\w.+-]+/[\w.+-]+',f['mime'],re.ASCII):raise ValueError('mime')
             encoded.append(dict(name=f['name'],mime=f['mime'],data=base64.b64encode(f['content']).decode()))
         payload=json.dumps(dict(subject=subject,html=html,files=encoded))
         with self.db:

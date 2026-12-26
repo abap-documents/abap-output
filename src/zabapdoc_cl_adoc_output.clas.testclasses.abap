@@ -4,9 +4,13 @@ CLASS lcl_transport DEFINITION FINAL INHERITING FROM zabapdoc_cl_adoc_output.
 ENDCLASS.
 CLASS lcl_transport IMPLEMENTATION.
   METHOD deliver.
-    IF request-destination = `offline`.
-      error = `No connection`.
-    ENDIF.
+    CASE request-destination.
+      WHEN `offline`.
+        error = `No connection`.
+      WHEN `broken`.
+        " an adapter that raises instead of returning a message
+        RAISE EXCEPTION TYPE cx_sy_zerodivide.
+    ENDCASE.
   ENDMETHOD.
 ENDCLASS.
 CLASS ltcl_test DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
@@ -16,14 +20,15 @@ ENDCLASS.
 CLASS ltcl_test IMPLEMENTATION.
   METHOD batch.
     DATA(q) = NEW lcl_transport( ).
-    DATA(req) = VALUE zabapdoc_cl_adoc_output=>ty_request( id = `1` channel = `MAIL` destination = `offline` html = `test` ).
+    DATA(req) = VALUE zabapdoc_cl_adoc_output=>ty_request(
+      id = `1` channel = `MAIL` destination = `offline` html = `test` ).
     cl_abap_unit_assert=>assert_true( q->enqueue( req ) ).
     cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
     req-id = `2`.
     req-destination = `user@example.invalid`.
     cl_abap_unit_assert=>assert_true( q->enqueue( req ) ).
     DO 4 TIMES.
-      q->dispatch( retry_failed = abap_true ).
+      q->dispatch( abap_true ).
     ENDDO.
     DATA(jobs) = q->history( ).
     cl_abap_unit_assert=>assert_equals( act = jobs[ 1 ]-attempts exp = 3 ).
@@ -50,7 +55,7 @@ CLASS ltcl_receipts IMPLEMENTATION.
     DATA(restart) = NEW lcl_transport( ).
     cl_abap_unit_assert=>assert_true( restart->restore( q->history( ) ) ).
     cl_abap_unit_assert=>assert_true( restart->confirm( id = `2` receipt = `ACK42` ) ).
-    restart->dispatch( retry_failed = abap_true ).
+    restart->dispatch( abap_true ).
     DATA(log) = restart->history( ).
     cl_abap_unit_assert=>assert_equals( act = log[ 2 ]-state exp = `DELIVERED` ).
     cl_abap_unit_assert=>assert_equals( act = log[ 1 ]-attempts exp = 1 ).
@@ -67,11 +72,132 @@ CLASS ltcl_headers IMPLEMENTATION.
     DATA(q) = NEW lcl_transport( ).
     DATA(req) = VALUE zabapdoc_cl_adoc_output=>ty_request(
       id = `1` channel = `MAIL` destination = `user@example.invalid` html = `Hi`
-      files = VALUE #( ( name = `order.pdf` mime = |application/pdf\r\nBcc: other@example.invalid| content = `25504446` ) ) ).
+      files = VALUE #(
+        ( name = `order.pdf` mime = |application/pdf\r\nBcc: other@example.invalid| content = `25504446` ) ) ).
     cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
     req-files[ 1 ]-mime = |application/pdf\nX-Other: 1|.
     cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
     req-files[ 1 ]-mime = `application/pdf`.
     cl_abap_unit_assert=>assert_true( q->enqueue( req ) ).
+  ENDMETHOD.
+ENDCLASS.
+
+CLASS ltcl_refused DEFINITION FINAL FOR TESTING DURATION SHORT RISK LEVEL HARMLESS.
+  PRIVATE SECTION.
+    METHODS requests FOR TESTING.
+    METHODS recipients FOR TESTING.
+    METHODS snapshots FOR TESTING.
+    METHODS receipts FOR TESTING.
+    METHODS exception FOR TESTING.
+ENDCLASS.
+CLASS ltcl_refused IMPLEMENTATION.
+  METHOD requests.
+    DATA(q) = NEW lcl_transport( ).
+    DATA(good) = VALUE zabapdoc_cl_adoc_output=>ty_request(
+      id          = `1`
+      channel     = `STORE`
+      destination = `archive`
+      files       = VALUE #( ( name = `order.pdf` mime = `application/pdf` content = `25504446` ) ) ).
+    DATA(req) = good.
+    CLEAR req-id.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req = good.
+    CLEAR req-destination.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req = good.
+    req-channel = `FAX`.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    " only a mail can do without a file, and only if it has a text
+    req = good.
+    req-html = `Hi`.
+    CLEAR req-files.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req-channel = `MAIL`.
+    CLEAR req-html.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req = good.
+    req-subject = |Order\nBcc: other@example.invalid|.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req = good.
+    req-files[ 1 ]-name = `../order.pdf`.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    req = good.
+    CLEAR req-files[ 1 ]-content.
+    cl_abap_unit_assert=>assert_false( q->enqueue( req ) ).
+    cl_abap_unit_assert=>assert_initial( q->history( ) ).
+    cl_abap_unit_assert=>assert_true( q->enqueue( good ) ).
+  ENDMETHOD.
+
+  METHOD recipients.
+    DATA(q) = NEW lcl_transport( ).
+    DATA(mail) = VALUE zabapdoc_cl_adoc_output=>ty_request( channel = `MAIL` html = `Hi` ).
+    DATA(to) = VALUE zabapdoc_cl_adoc_output=>ty_recipients(
+      ( id = `1` address = `a@example.invalid` )
+      ( id = `2` address = `b@example.invalid,c@example.invalid` ) ).
+    cl_abap_unit_assert=>assert_false( q->mail_batch( request = mail recipients = to ) ).
+    to[ 2 ]-address = `no address`.
+    cl_abap_unit_assert=>assert_false( q->mail_batch( request = mail recipients = to ) ).
+    CLEAR to.
+    cl_abap_unit_assert=>assert_false( q->mail_batch( request = mail recipients = to ) ).
+    cl_abap_unit_assert=>assert_initial( q->history( ) ).
+  ENDMETHOD.
+
+  METHOD snapshots.
+    DATA(q) = NEW lcl_transport( ).
+    DATA(req) = VALUE zabapdoc_cl_adoc_output=>ty_request(
+      id          = `1`
+      channel     = `MAIL`
+      destination = `a@example.invalid`
+      html        = `Hi` ).
+    DATA(jobs) = VALUE zabapdoc_cl_adoc_output=>ty_jobs( ( request = req state = `QUEUED` attempts = 1 ) ).
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    jobs[ 1 ]-state = `DELIVERED`.
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    jobs[ 1 ]-state = `UNKNOWN`.
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    jobs[ 1 ]-state = `ACCEPTED`.
+    jobs[ 1 ]-attempts = 4.
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    " a second job with the same ID: the first one does not stay behind
+    jobs[ 1 ]-attempts = 1.
+    DATA(twin) = jobs[ 1 ].
+    INSERT twin INTO TABLE jobs.
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+    cl_abap_unit_assert=>assert_initial( q->history( ) ).
+    DELETE jobs INDEX 2.
+    cl_abap_unit_assert=>assert_true( q->restore( jobs ) ).
+    " the queue is no longer empty
+    cl_abap_unit_assert=>assert_false( q->restore( jobs ) ).
+  ENDMETHOD.
+
+  METHOD receipts.
+    DATA(q) = NEW lcl_transport( ).
+    cl_abap_unit_assert=>assert_true( q->enqueue( VALUE #(
+      id          = `1`
+      channel     = `MAIL`
+      destination = `a@example.invalid`
+      html        = `Hi` ) ) ).
+    cl_abap_unit_assert=>assert_false( q->confirm( id = `1` receipt = `ACK` ) ).
+    q->dispatch( ).
+    cl_abap_unit_assert=>assert_false( q->confirm( id = `1` receipt = `` ) ).
+    cl_abap_unit_assert=>assert_false( q->confirm( id = `2` receipt = `ACK` ) ).
+    cl_abap_unit_assert=>assert_true( q->confirm( id = `1` receipt = `ACK` ) ).
+    cl_abap_unit_assert=>assert_false( q->confirm( id = `1` receipt = `ACK` ) ).
+  ENDMETHOD.
+
+  METHOD exception.
+    DATA(q) = NEW lcl_transport( ).
+    cl_abap_unit_assert=>assert_true( q->enqueue( VALUE #(
+      id          = `1`
+      channel     = `MAIL`
+      destination = `broken`
+      html        = `Hi` ) ) ).
+    q->dispatch( ).
+    " a failed job is only repeated on request
+    q->dispatch( ).
+    DATA(jobs) = q->history( ).
+    cl_abap_unit_assert=>assert_equals( act = jobs[ 1 ]-state exp = `FAILED` ).
+    cl_abap_unit_assert=>assert_equals( act = jobs[ 1 ]-attempts exp = 1 ).
+    cl_abap_unit_assert=>assert_not_initial( jobs[ 1 ]-message ).
   ENDMETHOD.
 ENDCLASS.
