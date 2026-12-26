@@ -14,4 +14,4 @@ concurrency:
 
 jobs:
   auto_downport:
-    uses: abap-documents/.github/.github/workflows/abap-downport.yml@d62d86f1f34cebb73c2f3b6d1adfd0f74637c65a
+    uses: abap-documents/.github/.github/workflows/abap-downport.yml@5739bf86f9151341c3d31135953204a65b6f93a1
