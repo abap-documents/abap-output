@@ -38,7 +38,8 @@ class Outbox:
             for key,dest in targets:
                 if not re.fullmatch(r'[A-Za-z0-9_.-]{1,120}',key):raise ValueError('id')
                 if (actor,channel,dest) not in self.allowed:raise PermissionError(dest)
-                if channel=='MAIL' and not re.fullmatch(r'[\w.+-]+@[\w.-]+',dest):raise ValueError('recipient')
+                # ASCII only: the mail library would encode the rest, which no address may be
+                if channel=='MAIL' and not re.fullmatch(r'[\w+-]+(\.[\w+-]+)*@[\w-]+(\.[\w-]+)*',dest,re.ASCII):raise ValueError('recipient')
                 self.db.execute('INSERT INTO job(id,actor,channel,dest,payload) VALUES(?,?,?,?,?)',
                                 (key,actor,channel,dest,payload))
                 self.record(key,'queued')
