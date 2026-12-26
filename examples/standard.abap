@@ -10,7 +10,7 @@ CASE request-channel.
         i_att_content_hex = cl_bcs_convert=>xstring_to_solix( file-content ) ).
     ENDLOOP.
     send->set_document( doc ).
-    send->add_recipient( cl_cam_address_bcs=>create_internet_address( request-destination ) ).
+    send->add_recipient( cl_cam_address_bcs=>create_internet_address( CONV #( request-destination ) ) ).
     IF send->send( ) = abap_false.
       error = 'Mail was not accepted'.
     ENDIF.

@@ -1,7 +1,7 @@
 """Generate local delivery evidence from a trusted Studio archive. Never connects to a provider."""
 import argparse, json, sqlite3, zipfile, re
 from pathlib import Path
-from outbox import Outbox, mail
+from outbox import MAX_BYTES, Outbox, mail
 
 def prepare(source,folder):
     folder=Path(folder)
@@ -21,6 +21,7 @@ def prepare(source,folder):
             if name in bundle.namelist():
                 files.append(dict(name=name,mime=mime,content=bundle.read(name)))
         if not files or not files[0]['content'].startswith(b'%PDF'):raise ValueError('Missing PDF')
+        if sum(len(f['content']) for f in files)>MAX_BYTES:raise ValueError('Documents exceed 10 MiB')
     folder.mkdir(parents=True,exist_ok=False)
     q=Outbox(folder/'jobs.sqlite',[('demo','STORE','preview'),('demo','MAIL','buyer@example.invalid')])
     try:

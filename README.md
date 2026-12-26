@@ -41,7 +41,7 @@ Run `python3 -m unittest discover -s worker`. See the test for the callback and 
 
 Create local MIME drafts and archive evidence from Studio project packages.
 
-For trusted synthetic Studio ZIPs use `python3 worker/preview.py SO-4711-project.zip new-folder`. The destination must be new. This creates a local SQLite archive, event log and preview.eml with the available PDF, XML and Word files. It never sends mail. The MAIL entry remains accepted by a local writer and has no delivery receipt. Review attachments before any use. Do not process untrusted archives or production data with this demo.
+For trusted synthetic Studio ZIPs use `python3 worker/preview.py SO-4711-project.zip new-folder`. The destination must be new. This creates a local SQLite archive, event log and preview.eml with the available PDF, XML and Word files, up to 10 MiB together. It never sends mail. The MAIL entry remains accepted by a local writer and has no delivery receipt. Review attachments before any use. Do not process untrusted archives or production data with this demo.
 
 ## Document archive
 
