@@ -1,6 +1,8 @@
 """Optional durable outbox. Call from an authenticated application, never from public input."""
-import json,re,sqlite3,base64
+import json,re,sqlite3,base64,hashlib
+from datetime import datetime,timezone
 from email.message import EmailMessage
+from email.utils import parseaddr
 
 MAX_BYTES=10485760 # all files of one message
 
@@ -77,8 +79,13 @@ class Outbox:
             if not n:raise ValueError('state')
             self.record(key,'delivered' if delivered else 'failed',receipt)
 
-def mail(sender,destination,payload):
+def mail(sender,destination,payload,key=None):
+    """The message. With the key of the job each attempt has the same Message-ID, so that a mailbox can drop a repeated one."""
     message=EmailMessage()
+    message['Date']=datetime.now(timezone.utc)
+    if key is not None:
+        domain=parseaddr(sender)[1].rpartition('@')[2] or 'localhost'
+        message['Message-ID']=f'<{hashlib.sha256(key.encode()).hexdigest()[:40]}@{domain}>'
     message['From']=sender
     message['To']=destination
     message['Subject']=payload['subject']

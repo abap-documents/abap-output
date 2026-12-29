@@ -27,6 +27,15 @@ class Test(unittest.TestCase):
         self.assertFalse(q.dispatch('1',provider))
         self.assertEqual(q.db.execute('SELECT COUNT(*) FROM archive').fetchone()[0],1)
         q.db.close()
+ def test_mail_headers(self):
+    """A message without a date is no valid mail (RFC 5322), and a second attempt must be recognizable."""
+    data=dict(subject='Order',html='<p>x</p>',files=[])
+    first=mail('Sales <sales@example.invalid>','a@example.invalid',data,'SO..4711')
+    self.assertIsNotNone(first['Date'].datetime.tzinfo)
+    self.assertRegex(first['Message-ID'],r'^<[a-z0-9]+@example\.invalid>$')
+    self.assertEqual(first['Message-ID'],mail('sales@example.invalid','a@example.invalid',data,'SO..4711')['Message-ID'])
+    self.assertNotEqual(first['Message-ID'],mail('sales@example.invalid','a@example.invalid',data,'SO..4712')['Message-ID'])
+    self.assertIsNone(mail('sales@example.invalid','a@example.invalid',data)['Message-ID'])
  def test_refused_submit(self):
     q=Outbox(':memory:',[('staff','MAIL','a@example.invalid'),('staff','PRINT','lp1')])
     self.addCleanup(q.db.close)

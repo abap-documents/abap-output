@@ -33,7 +33,7 @@ Use `mail_batch` with a separate stable ID for each recipient. Validate recipien
 
 ### Optional durable worker
 
-[worker/outbox.py](worker/outbox.py) is a separate Python integration for a trusted application host. It uses SQLite transactions, a server-supplied actor/destination allowlist, per-recipient delivery IDs and an append-only event history. STORE archives the payload in the same transaction. The mail helper assembles MIME with attachments. Bind MAIL, PRINT and DOWNLOAD to approved providers through the dispatch callback. Return False only for a definite rejection. Reconcile timeouts and abandoned claims with provider evidence before retrying. Serialize reconciliation with workers. Protect the database and backups, define retention and limit batch sizes for the host. This component has no public HTTP endpoint.
+[worker/outbox.py](worker/outbox.py) is a separate Python integration for a trusted application host. It uses SQLite transactions, a server-supplied actor/destination allowlist, per-recipient delivery IDs and an append-only event history. STORE archives the payload in the same transaction. The mail helper assembles MIME with attachments; pass it the key of the job for a `Message-ID` that stays the same when a job is sent again. Bind MAIL, PRINT and DOWNLOAD to approved providers through the dispatch callback. Return False only for a definite rejection. Reconcile timeouts and abandoned claims with provider evidence before retrying. Serialize reconciliation with workers. Protect the database and backups, define retention and limit batch sizes for the host. This component has no public HTTP endpoint.
 
 Run `python3 -m unittest discover -s worker`. See the test for the callback and receipt contract.
 
