@@ -4,13 +4,13 @@ CLASS zabapdoc_cl_adoc_output DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
              id      TYPE string,
              address TYPE string,
            END OF ty_recipient,
-           ty_recipients TYPE STANDARD TABLE OF ty_recipient WITH EMPTY KEY.
+           ty_recipients TYPE STANDARD TABLE OF ty_recipient WITH DEFAULT KEY.
     TYPES: BEGIN OF ty_file,
              name    TYPE string,
              mime    TYPE string,
              content TYPE xstring,
            END OF ty_file,
-           ty_files TYPE STANDARD TABLE OF ty_file WITH EMPTY KEY,
+           ty_files TYPE STANDARD TABLE OF ty_file WITH DEFAULT KEY,
            BEGIN OF ty_request,
              id          TYPE string,
              channel     TYPE string,
@@ -25,7 +25,7 @@ CLASS zabapdoc_cl_adoc_output DEFINITION PUBLIC ABSTRACT CREATE PUBLIC.
              state    TYPE string,
              message  TYPE string,
            END OF ty_job,
-           ty_jobs TYPE STANDARD TABLE OF ty_job WITH EMPTY KEY.
+           ty_jobs TYPE STANDARD TABLE OF ty_job WITH DEFAULT KEY.
     "! Queue one mail per recipient. The ID and the destination come from the recipient.
     "! If one recipient is refused, none is queued.
     METHODS mail_batch
@@ -60,8 +60,13 @@ ENDCLASS.
 
 CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
   METHOD enqueue.
+    DATA temp73 LIKE sy-subrc.
+    IF NOT ( busy = abap_true ) AND NOT ( request-id IS INITIAL ) AND NOT ( request-destination IS INITIAL ).
+      READ TABLE jobs WITH KEY request-id = request-id TRANSPORTING NO FIELDS.
+      temp73 = sy-subrc.
+    ENDIF.
     IF busy = abap_true OR request-id IS INITIAL OR request-destination IS INITIAL
-        OR line_exists( jobs[ request-id = request-id ] ) OR lines( jobs ) >= 1000.
+        OR temp73 = 0 OR lines( jobs ) >= 1000.
       RETURN.
     ENDIF.
     IF request-channel <> `MAIL` AND request-channel <> `PRINT`
@@ -79,8 +84,10 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     IF request-channel = `MAIL` AND request-destination CS `@` AND request-destination CA `,; `.
       RETURN.
     ENDIF.
-    DATA(bytes) = 0.
-    LOOP AT request-files INTO DATA(file).
+    DATA bytes TYPE i.
+    bytes = 0.
+    DATA file LIKE LINE OF request-files.
+    LOOP AT request-files INTO file.
       bytes = bytes + xstrlen( file-content ).
       IF file-name IS INITIAL OR file-name = `.` OR file-name = `..` OR file-name CA |/\\\r\n|
           OR file-mime IS INITIAL OR file-mime CA |\r\n|
@@ -88,7 +95,11 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
         RETURN.
       ENDIF.
     ENDLOOP.
-    INSERT VALUE #( request = request state = `QUEUED` ) INTO TABLE jobs.
+    DATA temp74 TYPE zabapdoc_cl_adoc_output=>ty_job.
+    CLEAR temp74.
+    temp74-request = request.
+    temp74-state = `QUEUED`.
+    INSERT temp74 INTO TABLE jobs.
     accepted = abap_true.
   ENDMETHOD.
 
@@ -97,20 +108,28 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
       RETURN.
     ENDIF.
     busy = abap_true.
-    LOOP AT jobs ASSIGNING FIELD-SYMBOL(<job>).
+    FIELD-SYMBOLS <job> LIKE LINE OF jobs.
+    LOOP AT jobs ASSIGNING <job>.
       IF <job>-state <> `QUEUED` AND NOT ( retry_failed = abap_true AND <job>-state = `FAILED` AND <job>-attempts < 3 ).
         CONTINUE.
       ENDIF.
       <job>-attempts = <job>-attempts + 1.
       TRY.
           <job>-message = deliver( <job>-request ).
-        CATCH cx_root INTO DATA(failure).
+          DATA failure TYPE REF TO cx_root.
+        CATCH cx_root INTO failure.
           <job>-message = failure->get_text( ).
           IF <job>-message IS INITIAL.
             <job>-message = `Adapter exception`.
           ENDIF.
       ENDTRY.
-      <job>-state = COND #( WHEN <job>-message IS INITIAL THEN `ACCEPTED` ELSE `FAILED` ).
+      DATA temp75 TYPE zabapdoc_cl_adoc_output=>ty_job-state.
+      IF <job>-message IS INITIAL.
+        temp75 = `ACCEPTED`.
+      ELSE.
+        temp75 = `FAILED`.
+      ENDIF.
+      <job>-state = temp75.
     ENDLOOP.
     busy = abap_false.
   ENDMETHOD.
@@ -123,9 +142,12 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     IF busy = abap_true OR recipients IS INITIAL OR request-channel <> `MAIL`.
       RETURN.
     ENDIF.
-    DATA(before) = jobs.
-    LOOP AT recipients INTO DATA(recipient).
-      DATA(copy) = request.
+    DATA before LIKE jobs.
+    before = jobs.
+    DATA recipient LIKE LINE OF recipients.
+    LOOP AT recipients INTO recipient.
+      DATA copy LIKE request.
+      copy = request.
       copy-id = recipient-id.
       copy-destination = recipient-address.
       IF recipient-address NS `@` OR recipient-address CA `,; ` OR enqueue( copy ) = abap_false.
@@ -140,7 +162,8 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     IF busy = abap_true OR jobs IS NOT INITIAL.
       RETURN.
     ENDIF.
-    LOOP AT snapshot INTO DATA(job).
+    DATA job LIKE LINE OF snapshot.
+    LOOP AT snapshot INTO job.
       IF job-attempts < 0 OR job-attempts > 3
           OR ( job-state = `QUEUED` AND job-attempts <> 0 )
           OR ( job-state <> `QUEUED` AND job-attempts = 0 )
@@ -161,7 +184,8 @@ CLASS zabapdoc_cl_adoc_output IMPLEMENTATION.
     IF busy = abap_true OR receipt IS INITIAL.
       RETURN.
     ENDIF.
-    LOOP AT jobs ASSIGNING FIELD-SYMBOL(<job>) WHERE state = `ACCEPTED`.
+    FIELD-SYMBOLS <job> LIKE LINE OF jobs.
+    LOOP AT jobs ASSIGNING <job> WHERE state = `ACCEPTED`.
       IF <job>-request-id = id.
         <job>-state = `DELIVERED`.
         <job>-message = receipt.
