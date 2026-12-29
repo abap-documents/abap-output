@@ -3,6 +3,8 @@
 ## 0.5.1
 
 - `worker/outbox.py`: `submit` refuses a mail address with a character outside ASCII (`jürgen@example.com`) or an empty part (`a@b..com`). Such a job was accepted, and the message had an encoded address in its `To` header that no provider can deliver. Write an international domain in its ASCII form (`xn--...`).
+- `worker/outbox.py`: the message of `mail` has the `Date` header every mail needs. Pass the key of the job as fourth argument to give each attempt the same `Message-ID`, so that a mailbox can recognize a message sent twice.
+- `examples/standard.abap`: an attachment keeps its file name and extension, it arrived as a `.BIN` file. A subject of more than 50 characters is no longer cut.
 
 ## 0.5.0
 

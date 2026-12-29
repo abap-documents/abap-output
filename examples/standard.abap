@@ -1,15 +1,20 @@
 " Body of DELIVER, Standard ABAP only. Validate addresses and allowed destinations first.
+" A mail leaves with the next COMMIT WORK of the caller.
 CASE request-channel.
   WHEN 'MAIL'.
     DATA(send) = cl_bcs=>create_persistent( ).
     DATA(body) = cl_bcs_convert=>string_to_soli( request-html ).
     DATA(doc) = cl_document_bcs=>create_document( i_type = 'HTM' i_text = body i_subject = CONV #( request-subject ) ).
     LOOP AT request-files INTO DATA(file).
+      " the file name in the header: the subject has 50 characters, and the type BIN would become the extension
       doc->add_attachment( i_attachment_type = 'BIN' i_attachment_subject = CONV #( file-name )
+        i_attachment_header = VALUE #( ( line = |&SO_FILENAME={ file-name }| ) )
         i_attachment_size = CONV #( xstrlen( file-content ) )
         i_att_content_hex = cl_bcs_convert=>xstring_to_solix( file-content ) ).
     ENDLOOP.
     send->set_document( doc ).
+    " the subject of the document is cut after 50 characters, this one is not
+    send->set_message_subject( request-subject ).
     send->add_recipient( cl_cam_address_bcs=>create_internet_address( CONV #( request-destination ) ) ).
     IF send->send( ) = abap_false.
       error = 'Mail was not accepted'.

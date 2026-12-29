@@ -29,7 +29,7 @@ def prepare(source,folder):
             q.submit('demo',channel,[(key,dest)],'Preview '+number,'<p>Sample documents attached.</p>',files)
         q.dispatch('archive')
         def write_message(key,channel,dest,payload):
-            (folder/'preview.eml').write_bytes(mail('sender@example.invalid',dest,payload).as_bytes())
+            (folder/'preview.eml').write_bytes(mail('sender@example.invalid',dest,payload,key).as_bytes())
             return True
         q.dispatch('message',write_message)
         history=q.db.execute('SELECT id,state FROM event ORDER BY seq').fetchall()
